@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WMS | SKU & Batch Modification Panel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: { DEFAULT: '#5B21B6', light: '#EDE9FE', mid: '#7C3AED', dark: '#3B0764', muted: '#8B5CF6' },
+              accent: { DEFAULT: '#DB2777', light: '#FCE7F3' },
+              surface: { DEFAULT: '#FAFAF9', card: '#FFFFFF', border: '#E5E7EB' },
+              state: { success: '#059669', warn: '#D97706', error: '#DC2626', info: '#2563EB' }
+            },
+            fontFamily: {
+              sans: ['DM Sans', 'sans-serif'],
+              mono: ['IBM Plex Mono', 'monospace']
+            }
+          }
+        }
+      }
+    </script>
+
+    <style>
+      body { font-family: 'DM Sans', sans-serif; background: #F4F3FF; }
+      * { box-sizing: border-box; }
+
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: #C4B5FD; border-radius: 99px; }
+
+      #boxScanner:focus { outline: none; box-shadow: 0 0 0 3px rgba(91,33,182,0.25); }
+
+      .ws-table th { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6B7280; }
+
+      /* SKU Carousel */
+      .sku-carousel { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+      .sku-carousel::-webkit-scrollbar { height: 4px; }
+      .sku-card { scroll-snap-align: start; min-width: 120px; max-width: 120px; flex-shrink: 0; border: 1.5px solid #E5E7EB; border-radius: 8px; padding: 8px; text-align: center; position: relative; cursor: pointer; background: #fff; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+      .sku-card:hover { border-color: #7C3AED; box-shadow: 0 4px 12px rgba(91,33,182,0.18); transform: translateY(-2px); }
+      .sku-card img { width: 100%; height: 62px; object-fit: contain; border-radius: 4px; }
+      .sku-card .card-name { font-size: 0.58rem; line-height: 1.3; margin: 5px 0 2px; height: 26px; overflow: hidden; color: #374151; }
+      .sku-card .card-id { font-size: 0.6rem; font-weight: 700; color: #5B21B6; font-family: 'IBM Plex Mono', monospace; }
+
+      /* Box badge */
+      .box-badge { display: inline-flex; align-items: center; gap: 5px; background: #EDE9FE; border: 1px solid #C4B5FD; color: #4C1D95; padding: 3px 8px 3px 10px; border-radius: 4px; font-size: 0.68rem; font-weight: 600; font-family: 'IBM Plex Mono', monospace; }
+      .box-badge.error-box { background: #FEE2E2; border-color: #FCA5A5; color: #7F1D1D; }
+      .box-badge .remove-btn { cursor: pointer; color: #9CA3AF; transition: color 0.12s; padding: 1px; line-height: 1; font-size: 0.7rem; }
+      .box-badge .remove-btn:hover { color: #DC2626; }
+
+      /* Comparison pane */
+      .comp-pane { display: grid; grid-template-columns: 1fr 20px 1fr; gap: 6px; background: #FAFAF9; border: 1px solid #E5E7EB; border-radius: 8px; padding: 10px; min-height: 80px; }
+      .state-label { font-size: 0.58rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+      .state-val { font-size: 0.68rem; font-weight: 600; line-height: 1.6; font-family: 'IBM Plex Mono', monospace; }
+
+      /* Row left-border states */
+      .row-error td:first-child { border-left: 3px solid #DC2626; }
+      .row-ok    td:first-child { border-left: 3px solid #059669; }
+      .row-pending td:first-child { border-left: 3px solid #D97706; }
+
+      .field-locked { opacity: 0.4; pointer-events: none; user-select: none; }
+
+      /* Toast */
+      #toastContainer { position: fixed; top: 72px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+      .toast-item { background: #1F1F2E; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 0.78rem; font-weight: 500; max-width: 340px; box-shadow: 0 8px 24px rgba(0,0,0,0.25); animation: slideIn 0.25s ease; pointer-events: all; display: flex; align-items: flex-start; gap: 10px; }
+      .toast-item.success { background: #064E3B; border-left: 3px solid #10B981; }
+      .toast-item.error   { background: #7F1D1D; border-left: 3px solid #EF4444; }
+      .toast-item.warn    { background: #78350F; border-left: 3px solid #F59E0B; }
+      .toast-item.info    { background: #1E3A5F; border-left: 3px solid #60A5FA; }
+      @keyframes slideIn  { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+      @keyframes fadeOut  { from { opacity: 1; } to { opacity: 0; transform: translateX(40px); } }
+
+      /* Offline banner */
+      #offlineBanner { position: fixed; top: 0; left: 0; right: 0; z-index: 10000; background: #B45309; color: #fff; text-align: center; padding: 8px; font-size: 0.78rem; font-weight: 600; display: none; }
+
+      /* Loading overlay */
+      #loadingOverlay { position: fixed; inset: 0; background: rgba(15,10,30,0.72); z-index: 9998; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; backdrop-filter: blur(3px); }
+      .spinner { width: 44px; height: 44px; border: 4px solid rgba(167,139,250,0.3); border-top-color: #7C3AED; border-radius: 50%; animation: spin 0.7s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      /* Modals */
+      .modal-backdrop { position: fixed; inset: 0; background: rgba(15,10,30,0.65); z-index: 9990; display: none; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+      .modal-backdrop.open { display: flex; }
+
+      /* Status pill (used for batch source) */
+      .status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+      .status-complete { background: #D1FAE5; color: #065F46; }
+
+      /* Proceed button */
+      @keyframes pulse-glow { 0%,100% { box-shadow: 0 8px 20px rgba(91,33,182,0.35); } 50% { box-shadow: 0 8px 30px rgba(91,33,182,0.6); } }
+      #proceedBtn { animation: pulse-glow 2.5s ease-in-out infinite; }
+      #proceedBtn:disabled { animation: none; opacity: 0.5; cursor: not-allowed; }
+
+      /* Mode radio */
+      .mode-label { cursor: pointer; padding: 4px 14px; border: 1.5px solid #C4B5FD; border-radius: 4px; font-size: 0.72rem; font-weight: 600; color: #6D28D9; transition: all 0.12s; }
+      .mode-radio:checked + .mode-label { background: #5B21B6; color: #fff; border-color: #5B21B6; }
+
+      /* Zoom btn — larger hit area, sits above card click */
+      .zoom-overlay-btn {
+        position: absolute; top: 4px; right: 4px;
+        background: rgba(8, 145, 178, 0.92);
+        border-radius: 50%;
+        width: 28px; height: 28px;
+        display: flex; align-items: center; justify-content: center;
+        border: 2px solid #fff;
+        cursor: pointer;
+        color: #fff;
+        font-size: 13px;
+        transition: background 0.15s, transform 0.15s;
+        z-index: 10;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+      }
+      .zoom-overlay-btn:hover { background: rgba(8, 145, 178, 1); transform: scale(1.12); }
+
+      /* Inputs */
+      .ws-input { border: 1.5px solid #E5E7EB; border-radius: 6px; padding: 6px 10px; font-size: 0.78rem; width: 100%; background: #fff; transition: border-color 0.15s; font-family: 'DM Sans', sans-serif; }
+      .ws-input:focus { outline: none; border-color: #7C3AED; box-shadow: 0 0 0 3px rgba(124,58,237,0.15); }
+      .ws-input.error-field { border-color: #EF4444; background: #FFF5F5; }
+      .ws-input:disabled { background: #F3F4F6; color: #9CA3AF; cursor: not-allowed; }
+
+      /* Carousel animation */
+      .carousel-box { animation: carouselAppear 0.2s ease; }
+      @keyframes carouselAppear { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+
+      /* Row appear */
+      .group-row-enter { animation: rowAppear 0.25s ease; }
+      @keyframes rowAppear { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: translateX(0); } }
+
+      /* Test dataset panel */
+      #testPanel { transition: max-height 0.3s ease, opacity 0.3s ease; overflow: hidden; }
+      #testPanel.collapsed { max-height: 0; opacity: 0; pointer-events: none; }
+      #testPanel.expanded  { max-height: 1000px; opacity: 1; }
+    </style>
+</head>
+<body class="pb-28">
+
+<!-- ─── OFFLINE BANNER ─────────────────────────────────────────────────── -->
+<div id="offlineBanner" role="alert">
+  ⚠ You are offline. Changes cannot be submitted until connection is restored.
+</div>
+
+<!-- ─── TOAST CONTAINER ───────────────────────────────────────────────── -->
+<div id="toastContainer" aria-live="assertive" aria-atomic="true"></div>
+
+<!-- ─── LOADING OVERLAY ───────────────────────────────────────────────── -->
+<div id="loadingOverlay" role="status" aria-label="Processing">
+  <div class="spinner"></div>
+  <div id="loadingMsg" class="text-white font-mono text-sm tracking-wider">TRIGGERING SAP 311 MOVEMENT…</div>
+  <div id="loadingSubMsg" class="text-purple-300 text-xs">Do not close this window</div>
+</div>
+
+<!-- ─── NAVBAR ─────────────────────────────────────────────────────────── -->
+<nav class="bg-brand sticky top-0 z-50 shadow-lg flex items-center justify-between px-5 py-3">
+  <div class="flex items-center gap-3">
+    <span class="text-purple-300 font-mono text-xs opacity-60 tracking-widest">wms/panel/v1/inventory/</span>
+    <span class="text-white font-bold text-base tracking-tight flex items-center gap-2">
+      <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current text-purple-300"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-5 14H4v-4h11v4zm0-5H4V9h11v4zm5 5h-4V9h4v9z"/></svg>
+      SKU & Batch Modification
+    </span>
+  </div>
+  <div class="flex items-center gap-3">
+    <span id="offlineIndicator" class="hidden bg-yellow-500 text-yellow-900 text-xs font-bold px-2 py-1 rounded">OFFLINE</span>
+    <div class="bg-brand-dark border border-purple-700 rounded-lg px-3 py-1.5 font-mono text-xs text-purple-200">
+      <span class="text-purple-400 mr-1">Session</span>
+      <span id="refBadge" class="font-bold text-white">—</span>
+    </div>
+    <div class="bg-brand-dark border border-purple-700 rounded-lg px-3 py-1.5 font-mono text-xs text-purple-200">
+      <span class="text-purple-400 mr-1">Groups</span>
+      <span id="groupCount" class="font-bold text-white">0</span>
+    </div>
+  </div>
+</nav>
+
+<!-- ─── MAIN CONTAINER ─────────────────────────────────────────────────── -->
+<div class="max-w-screen-2xl mx-auto px-5 mt-5">
+
+  <!-- Scan Row -->
+  <div class="flex flex-col sm:flex-row gap-3 mb-5">
+    <div class="flex-1 max-w-md">
+      <label for="boxScanner" class="block text-xs font-bold text-brand mb-1 uppercase tracking-widest">Scan / Enter Box Code</label>
+      <div class="flex shadow-sm">
+        <span class="flex items-center px-3 bg-white border border-r-0 border-surface-border rounded-l-lg text-gray-400">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current"><path d="M2 4h2v16H2V4zm3 0h1v16H5V4zm2 0h3v16H7V4zm4 0h1v16h-1V4zm2 0h2v16h-2V4zm3 0h1v16h-1V4zm2 0h3v16h-3V4z"/></svg>
+        </span>
+        <input type="text" id="boxScanner" class="ws-input rounded-none border-l-0 border-r-0 flex-1" placeholder="e.g. BOX101" autocomplete="off" autofocus>
+        <button onclick="handleScan()" class="bg-brand hover:bg-brand-mid text-white px-5 rounded-r-lg font-semibold text-sm transition-colors whitespace-nowrap">
+          Add Box
+        </button>
+      </div>
+      <p class="text-xs text-gray-400 mt-1">Boxes with identical current SKU + Batch are clubbed automatically.</p>
+    </div>
+  </div>
+
+  <!-- Table Card -->
+  <div class="bg-white rounded-xl shadow-sm border border-surface-border overflow-hidden">
+    <table class="w-full ws-table" id="mainTable">
+      <thead class="bg-brand-light border-b border-purple-100">
+        <tr>
+          <!-- ENHANCED: removed Status column per suggestion 1 -->
+          <th class="px-4 py-3 text-left w-10">S.No</th>
+          <th class="px-4 py-3 text-left w-52">Grouped Boxes</th>
+          <th class="px-4 py-3 text-center w-28">Mode</th>
+          <th class="px-4 py-3 text-left">New Configuration</th>
+          <th class="px-4 py-3 text-left w-56">Current → New State</th>
+          <th class="px-4 py-3 w-8"></th>
+        </tr>
+      </thead>
+      <tbody id="groupTableBody">
+        <tr id="emptyRow">
+          <td colspan="6">
+            <div class="flex flex-col items-center justify-center py-12 text-gray-400 text-center">
+              <svg viewBox="0 0 24 24" class="w-12 h-12 fill-current text-purple-200 mb-3"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-5 14H4v-4h11v4zm0-5H4V9h11v4zm5 5h-4V9h4v9z"/></svg>
+              <p class="font-semibold text-gray-400 mb-1">No boxes scanned yet</p>
+              <p class="text-sm text-gray-300 max-w-sm">Scan a box barcode above to begin. Boxes with the same current SKU and Batch will be automatically grouped together.</p>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Validation Summary (hidden until Proceed is clicked) -->
+  <div id="validationSummary" class="hidden mt-4 bg-red-50 border border-red-200 rounded-xl p-4">
+    <div class="flex items-center gap-2 mb-2">
+      <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current text-red-500 flex-shrink-0"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+      <span class="text-sm font-bold text-red-700">Validation Errors — Fix these before proceeding</span>
+    </div>
+    <ul id="validationList" class="text-xs text-red-600 list-disc list-inside space-y-1"></ul>
+  </div>
+
+  <!-- ─── TEST DATASET PANEL ──────────────────────────────────────────── -->
+  <div class="mt-6">
+    <button onclick="toggleTestPanel()" class="flex items-center gap-2 text-xs font-bold text-purple-500 hover:text-purple-700 transition-colors uppercase tracking-widest mb-2">
+      <svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+      <span id="testPanelLabel">Show Test Dataset</span>
+    </button>
+    <div id="testPanel" class="collapsed">
+      <div class="bg-white border border-purple-100 rounded-xl p-5 shadow-sm">
+        <h3 class="text-sm font-bold text-brand mb-4 flex items-center gap-2">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current"><path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
+          Test Dataset — All Cases
+        </h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+
+          <!-- Case 1: Reactive Clubbing -->
+          <div class="border border-green-100 rounded-lg p-3 bg-green-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-green-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">1</span>
+              <span class="font-bold text-green-800">Reactive Clubbing (SKU Mode)</span>
+            </div>
+            <p class="text-green-700 mb-2">Boxes with same SKU+Batch auto-club into one group.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-green-200">
+              <div>Scan: <span class="font-bold text-brand">BOX101</span> → New Group 1</div>
+              <div>Scan: <span class="font-bold text-brand">BOX102</span> → Clubs into Group 1</div>
+              <div>Scan: <span class="font-bold text-brand">BOX104</span> → Clubs into Group 1</div>
+              <div class="text-gray-400 mt-1">Group 1: SKU-L991 / BATCH-LASH-A</div>
+            </div>
+            <p class="text-green-600 mt-2">Then: EAN=89000, MRP=849 → Select L'Oreal card → Enter MFG+EXP dates</p>
+          </div>
+
+          <!-- Case 2: Second group (Batch mode) -->
+          <div class="border border-blue-100 rounded-lg p-3 bg-blue-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">2</span>
+              <span class="font-bold text-blue-800">Batch-Only Mode</span>
+            </div>
+            <p class="text-blue-700 mb-2">EAN/MRP hidden. Only dates needed.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-blue-200">
+              <div>Scan: <span class="font-bold text-brand">BOX103</span> → New Group</div>
+              <div>Scan: <span class="font-bold text-brand">BOX105</span> → Clubs in</div>
+              <div class="text-gray-400 mt-1">Group: SKU-FW22 / BATCH-FW-B</div>
+            </div>
+            <p class="text-blue-600 mt-2">Switch Mode → Batch. Enter MFG + EXP only.</p>
+          </div>
+
+          <!-- Case 3: Duplicate scan block -->
+          <div class="border border-red-100 rounded-lg p-3 bg-red-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-red-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">3</span>
+              <span class="font-bold text-red-800">Duplicate Scan → Blocked</span>
+            </div>
+            <p class="text-red-700 mb-2">Same box cannot appear in two groups.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-red-200">
+              <div>After scanning BOX101:</div>
+              <div>Scan: <span class="font-bold text-red-600">BOX101</span> again</div>
+            </div>
+            <p class="text-red-600 mt-2 font-semibold">Expected: Toast — "Box BOX101 already exists in Serial No. 1."</p>
+          </div>
+
+          <!-- Case 4: Picking blocked -->
+          <div class="border border-red-100 rounded-lg p-3 bg-red-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-red-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">4</span>
+              <span class="font-bold text-red-800">Box Allocated for Picking → Blocked at Scan</span>
+            </div>
+            <p class="text-red-700 mb-2">Box in Picking status is rejected immediately.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-red-200">
+              <div>Scan: <span class="font-bold text-red-600">BOX201</span></div>
+              <div class="text-gray-400">Status: picking</div>
+            </div>
+            <p class="text-red-600 mt-2 font-semibold">Expected: Toast — "BOX201 is currently allocated for Picking…" Box is rejected.</p>
+          </div>
+
+          <!-- Case 5: Audit box, batch mode blocked -->
+          <div class="border border-orange-100 rounded-lg p-3 bg-orange-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-orange-500 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">5</span>
+              <span class="font-bold text-orange-800">Audit Box → SKU Mode Only</span>
+            </div>
+            <p class="text-orange-700 mb-2">flag=1 boxes only allowed in SKU mode. Batch mode triggers validation error on Proceed.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-orange-200">
+              <div>Scan: <span class="font-bold text-brand">BOX202</span></div>
+              <div class="text-gray-400">Status: audit, flag=1</div>
+            </div>
+            <p class="text-orange-600 mt-2 font-semibold">Set mode to Batch → Click Proceed → Error appears for this group.</p>
+          </div>
+
+          <!-- Case 6: Incomplete group — Proceed blocked -->
+          <div class="border border-yellow-100 rounded-lg p-3 bg-yellow-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-yellow-500 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">6</span>
+              <span class="font-bold text-yellow-800">Incomplete Config → Proceed Blocked</span>
+            </div>
+            <p class="text-yellow-700 mb-2">Missing dates or SKU selection blocks submission.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-yellow-200">
+              <div>Scan BOX101. Leave all fields empty.</div>
+              <div>Click <span class="font-bold">Proceed</span></div>
+            </div>
+            <p class="text-yellow-600 mt-2 font-semibold">Expected: Red validation summary + row left-border turns red. Fields highlight red.</p>
+          </div>
+
+          <!-- Case 7: Reactive blanking -->
+          <div class="border border-purple-100 rounded-lg p-3 bg-purple-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-purple-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">7</span>
+              <span class="font-bold text-purple-800">Reactive Blanking</span>
+            </div>
+            <p class="text-purple-700 mb-2">Editing EAN/MRP after SKU is selected wipes New State.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-purple-200">
+              <div>Select L'Oreal card (EAN 89000)</div>
+              <div>Edit EAN field → delete a digit</div>
+            </div>
+            <p class="text-purple-600 mt-2 font-semibold">Expected: New State resets to "Pending…". Carousel reappears if EAN+MRP still match.</p>
+          </div>
+
+          <!-- Case 8: De-clubbing -->
+          <div class="border border-indigo-100 rounded-lg p-3 bg-indigo-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">8</span>
+              <span class="font-bold text-indigo-800">De-clubbing (Remove Box)</span>
+            </div>
+            <p class="text-indigo-700 mb-2">Remove individual box from a group.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-indigo-200">
+              <div>Scan BOX101, BOX102, BOX104</div>
+              <div>Click ✕ on BOX102 badge</div>
+            </div>
+            <p class="text-indigo-600 mt-2 font-semibold">Expected: BOX102 removed. BOX101 + BOX104 remain. BOX202 can now be scanned again.</p>
+          </div>
+
+          <!-- Case 9: SKU sequential lock -->
+          <div class="border border-teal-100 rounded-lg p-3 bg-teal-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-teal-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">9</span>
+              <span class="font-bold text-teal-800">Sequential Lock (SKU Mode)</span>
+            </div>
+            <p class="text-teal-700 mb-2">MFG/EXP remain locked until SKU is selected.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-teal-200">
+              <div>Scan BOX103. Mode = SKU</div>
+              <div>Try clicking MFG/EXP date</div>
+            </div>
+            <p class="text-teal-600 mt-2 font-semibold">Expected: Fields dimmed + "🔒 Select SKU first". Enter EAN 12345 → select CeraVe → fields unlock.</p>
+          </div>
+
+          <!-- Case 10: Rack limit -->
+          <div class="border border-rose-100 rounded-lg p-3 bg-rose-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-rose-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">10</span>
+              <span class="font-bold text-rose-800">Rack SKU Limit Exceeded</span>
+            </div>
+            <p class="text-rose-700 mb-2">RACK-A12 is already at the 3-SKU limit.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-rose-200">
+              <div>Scan BOX301 or BOX302</div>
+              <div>Mode=SKU, EAN=89000, MRP=849</div>
+              <div>Select L'Oreal Foundation (SKU-L992)</div>
+              <div>Enter MFG+EXP → Click Proceed</div>
+            </div>
+            <p class="text-rose-600 mt-2 font-semibold">Expected: "Rack RACK-A12 already has 3 unique SKUs…" error on Proceed.</p>
+          </div>
+
+          <!-- Case 11: Zoom carousel -->
+          <div class="border border-cyan-100 rounded-lg p-3 bg-cyan-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-cyan-600 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">11</span>
+              <span class="font-bold text-cyan-800">SKU Zoom Modal</span>
+            </div>
+            <p class="text-cyan-700 mb-2">Verify product image before selecting.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-cyan-200">
+              <div>Scan BOX101. EAN=89000, MRP=849</div>
+              <div>Carousel appears. Click 🔍 icon</div>
+            </div>
+            <p class="text-cyan-600 mt-2 font-semibold">Expected: Full-size product image modal opens. Click Close or press ESC.</p>
+          </div>
+
+          <!-- Case 12: Full success flow -->
+          <div class="border border-green-100 rounded-lg p-3 bg-green-50">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-5 h-5 bg-green-700 text-white rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0">12</span>
+              <span class="font-bold text-green-800">Full Success Flow</span>
+            </div>
+            <p class="text-green-700 mb-2">Complete end-to-end happy path.</p>
+            <div class="bg-white rounded p-2 space-y-1 font-mono border border-green-200">
+              <div>Scan BOX103, BOX105 → Group 1</div>
+              <div>Mode=SKU, EAN=12345, MRP=799</div>
+              <div>Select CeraVe. MFG=2024-01-01</div>
+              <div>EXP=2026-01-01 → Click Proceed</div>
+            </div>
+            <p class="text-green-600 mt-2 font-semibold">Expected: Loading overlay → SAP doc number → Success modal with session ref + counts.</p>
+          </div>
+
+        </div>
+
+        <!-- EAN lookup reference -->
+        <div class="mt-5 border-t border-purple-100 pt-4">
+          <p class="text-xs font-bold text-brand mb-3 uppercase tracking-wider">Quick EAN / Box Reference</p>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="bg-brand-light rounded-lg p-2.5">
+              <p class="font-bold text-brand text-xs mb-1">EAN Lookups</p>
+              <div class="font-mono text-xs space-y-0.5 text-purple-700">
+                <div><span class="font-bold">89000</span> → 2 L'Oreal SKUs</div>
+                <div><span class="font-bold">12345</span> → CeraVe SKU</div>
+                <div><span class="font-bold">55501</span> → Mamaearth SKU</div>
+                <div class="text-gray-400">Any other → No results</div>
+              </div>
+            </div>
+            <div class="bg-green-50 border border-green-100 rounded-lg p-2.5">
+              <p class="font-bold text-green-700 text-xs mb-1">✓ Valid Boxes</p>
+              <div class="font-mono text-xs space-y-0.5 text-green-800">
+                <div>BOX101, BOX102, BOX104 → Group A</div>
+                <div>BOX103, BOX105 → Group B</div>
+                <div>BOX202 → Audit (SKU mode only)</div>
+                <div>BOX301, BOX302 → Nykaa Kajal</div>
+              </div>
+            </div>
+            <div class="bg-red-50 border border-red-100 rounded-lg p-2.5">
+              <p class="font-bold text-red-700 text-xs mb-1">✗ Blocked Boxes</p>
+              <div class="font-mono text-xs space-y-0.5 text-red-800">
+                <div><span class="font-bold">BOX201</span> — Picking</div>
+                <div class="text-gray-400 text-xs">Rejected at scan time</div>
+                <div class="mt-1"><span class="font-bold">BOX202</span> — Audit flag=1</div>
+                <div class="text-gray-400 text-xs">Only SKU mode allowed</div>
+              </div>
+            </div>
+            <div class="bg-yellow-50 border border-yellow-100 rounded-lg p-2.5">
+              <p class="font-bold text-yellow-700 text-xs mb-1">⚠ Rack Limit Test</p>
+              <div class="font-mono text-xs space-y-0.5 text-yellow-800">
+                <div>Scan BOX301 or BOX302</div>
+                <div>Select any NEW SKU</div>
+                <div>Rack RACK-A12 = 3/3 full</div>
+                <div class="text-gray-400">Triggers rack limit error</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── FIXED PROCEED BUTTON ──────────────────────────────────────────── -->
+<div class="fixed bottom-6 right-6 z-50">
+  <button id="proceedBtn" onclick="finalizeSession()" class="bg-brand hover:bg-brand-mid text-white font-bold px-8 py-4 rounded-full shadow-xl transition-all text-sm tracking-wide flex items-center gap-2">
+    <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+    Proceed
+  </button>
+</div>
+
+<!-- ─── ZOOM MODAL ─────────────────────────────────────────────────────── -->
+<div class="modal-backdrop" id="zoomModal" onclick="closeZoom(event)">
+  <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-xs w-full mx-4 text-center" onclick="event.stopPropagation()">
+    <img id="zoomImgContent" src="" alt="" class="w-full h-52 object-contain rounded-lg mb-3 border border-gray-100">
+    <h5 id="zoomTitleContent" class="text-brand font-bold text-sm mb-1"></h5>
+    <p id="zoomSkuContent" class="text-xs font-mono text-gray-400 mb-4"></p>
+    <button onclick="closeModal('zoomModal')" class="bg-brand text-white text-sm font-semibold px-6 py-2 rounded-full hover:bg-brand-mid transition-colors">Close</button>
+  </div>
+</div>
+
+<!-- ─── SUCCESS MODAL ─────────────────────────────────────────────────── -->
+<!-- ENHANCED: removed per-group detail list (suggestion 5) — shows only summary stats -->
+<div class="modal-backdrop" id="successModal">
+  <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4" role="dialog" aria-modal="true" aria-labelledby="successTitle">
+    <div class="text-center mb-6">
+      <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+        <svg viewBox="0 0 24 24" class="w-9 h-9 fill-current text-green-600"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+      </div>
+      <h3 id="successTitle" class="text-xl font-bold text-gray-800 mb-1">Modification Complete</h3>
+      <p class="text-sm text-gray-500">SAP 311 movement triggered and local GON update complete.</p>
+    </div>
+
+    <div class="bg-brand-light rounded-xl p-4 mb-6">
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <p class="text-xs text-purple-400 uppercase font-bold tracking-wider mb-0.5">SAP Document No.</p>
+          <p id="sapDocNo" class="font-mono text-sm font-bold text-brand">—</p>
+        </div>
+        <div>
+          <p class="text-xs text-purple-400 uppercase font-bold tracking-wider mb-0.5">Session Ref</p>
+          <p id="successRefNo" class="font-mono text-sm font-bold text-brand">—</p>
+        </div>
+        <div>
+          <p class="text-xs text-purple-400 uppercase font-bold tracking-wider mb-0.5">Groups Processed</p>
+          <p id="successGroupCount" class="font-mono text-sm font-bold text-brand">—</p>
+        </div>
+        <div>
+          <p class="text-xs text-purple-400 uppercase font-bold tracking-wider mb-0.5">Boxes Updated</p>
+          <p id="successBoxCount" class="font-mono text-sm font-bold text-brand">—</p>
+        </div>
+      </div>
+    </div>
+
+    <button onclick="resetSession()" class="w-full bg-brand hover:bg-brand-mid text-white font-bold py-3 rounded-xl transition-colors">
+      Start New Session
+    </button>
+  </div>
+</div>
+
+<!-- ─── ERROR MODAL ────────────────────────────────────────────────────── -->
+<div class="modal-backdrop" id="errorModal">
+  <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4" role="alertdialog" aria-modal="true" aria-labelledby="errorTitle">
+    <div class="text-center mb-6">
+      <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+        <svg viewBox="0 0 24 24" class="w-9 h-9 fill-current text-red-600"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+      </div>
+      <h3 id="errorTitle" class="text-xl font-bold text-gray-800 mb-1">Processing Failed</h3>
+      <p id="errorSubtitle" class="text-sm text-gray-500"></p>
+    </div>
+    <div class="bg-red-50 border border-red-200 rounded-xl p-4 mb-5">
+      <p id="errorCode" class="font-mono text-xs text-red-600 mb-1"></p>
+      <p id="errorDesc" class="text-sm text-red-700 font-medium"></p>
+    </div>
+    <div id="manualSyncNote" class="hidden bg-yellow-50 border border-yellow-200 rounded-xl p-4 mb-5">
+      <p class="text-xs font-bold text-yellow-700 mb-1">⚠ Manual Sync Required</p>
+      <p class="text-xs text-yellow-600">SAP 311 succeeded but local DB update failed. Use SAP Document No. <span id="manualSapDoc" class="font-mono font-bold"></span> to manually reconcile.</p>
+    </div>
+    <div class="flex gap-3">
+      <button onclick="retrySession()" class="flex-1 bg-brand hover:bg-brand-mid text-white font-bold py-3 rounded-xl transition-colors text-sm">Retry</button>
+      <button onclick="closeModal('errorModal')" class="flex-1 border border-gray-200 text-gray-600 hover:bg-gray-50 font-semibold py-3 rounded-xl transition-colors text-sm">Dismiss</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── CONFIRM REMOVE GROUP MODAL ────────────────────────────────────── -->
+<div class="modal-backdrop" id="removeGroupModal">
+  <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4" role="alertdialog" aria-modal="true">
+    <div class="flex items-center gap-3 mb-3">
+      <div class="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center flex-shrink-0">
+        <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current text-orange-500"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+      </div>
+      <h4 class="font-bold text-gray-800">Remove Group?</h4>
+    </div>
+    <p class="text-sm text-gray-500 mb-5" id="removeGroupMsg">Remove this group from the session?</p>
+    <div class="flex gap-3">
+      <button onclick="confirmRemoveGroup()" class="flex-1 bg-orange-500 hover:bg-orange-600 text-white font-bold py-2.5 rounded-xl transition-colors text-sm">Remove</button>
+      <button onclick="closeModal('removeGroupModal')" class="flex-1 border border-gray-200 text-gray-600 font-semibold py-2.5 rounded-xl hover:bg-gray-50 transition-colors text-sm">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── JAVASCRIPT ─────────────────────────────────────────────────────── -->
+<script>
+/* ================================================================
+   DATA LAYER
+   ================================================================ */
+const INVENTORY_DB = {
+  "BOX101": { sku: "SKU-L991", skuName: "L'Oreal Lash Paradise Mascara",  batch: "BATCH-LASH-A", rackId: "RACK-A12", status: "racked_in", flag: 0 },
+  "BOX102": { sku: "SKU-L991", skuName: "L'Oreal Lash Paradise Mascara",  batch: "BATCH-LASH-A", rackId: "RACK-A12", status: "racked_in", flag: 0 },
+  "BOX103": { sku: "SKU-FW22", skuName: "Himalaya Face Wash 200ml",       batch: "BATCH-FW-B",   rackId: "RACK-B07", status: "racked_in", flag: 0 },
+  "BOX104": { sku: "SKU-L991", skuName: "L'Oreal Lash Paradise Mascara",  batch: "BATCH-LASH-A", rackId: "RACK-A12", status: "racked_in", flag: 0 },
+  "BOX105": { sku: "SKU-FW22", skuName: "Himalaya Face Wash 200ml",       batch: "BATCH-FW-B",   rackId: "RACK-B07", status: "racked_in", flag: 0 },
+  // ENHANCED: BOX201 blocked at scan (picking) — suggestion 6
+  "BOX201": { sku: "SKU-CRV1", skuName: "CeraVe Hydrating Cleanser",     batch: "BATCH-CV-C",   rackId: "RACK-C03", status: "picking",   flag: 0 },
+  // ENHANCED: BOX202 audit flag=1 — allowed only in SKU mode — suggestion 6
+  "BOX202": { sku: "SKU-MHE5", skuName: "Mamaearth Onion Hair Oil 250ml", batch: "BATCH-MH-D",   rackId: "RACK-D11", status: "audit",     flag: 1 },
+  "BOX301": { sku: "SKU-NKA3", skuName: "Nykaa Kajal Intense Black",      batch: "BATCH-NK-E",   rackId: "RACK-A12", status: "racked_in", flag: 0 },
+  "BOX302": { sku: "SKU-NKA3", skuName: "Nykaa Kajal Intense Black",      batch: "BATCH-NK-E",   rackId: "RACK-A12", status: "racked_in", flag: 0 },
+};
+
+const RACK_SKU_LIMIT = 3;
+const RACK_DB = {
+  "RACK-A12": { currentSkus: ["SKU-L991", "SKU-ZZZ1", "SKU-ZZZ2"] }, // at limit
+  "RACK-B07": { currentSkus: ["SKU-FW22"] },
+  "RACK-C03": { currentSkus: ["SKU-CRV1"] },
+  "RACK-D11": { currentSkus: ["SKU-MHE5"] },
+};
+
+const SKU_CATALOG = {
+  "89000": [
+    { id: "SKU-L991", name: "L'Oreal Lash Paradise Mascara 8ml",     mrp: "849", img: "https://m.media-amazon.com/images/I/51pWf28qSGL._SL1000_.jpg" },
+    { id: "SKU-L992", name: "L'Oreal Infallible 24H Foundation 30ml", mrp: "849", img: "https://m.media-amazon.com/images/I/71XmX9P+u7L._SL1500_.jpg" }
+  ],
+  "12345": [
+    { id: "SKU-CRV1", name: "CeraVe Hydrating Facial Cleanser 237ml", mrp: "799", img: "https://m.media-amazon.com/images/I/61S77QZ7EFL._SL1500_.jpg" }
+  ],
+  "55501": [
+    { id: "SKU-MHE5", name: "Mamaearth Onion Hair Oil 250ml",         mrp: "449", img: "https://m.media-amazon.com/images/I/61e9HuD7XSL._SL1500_.jpg" }
+  ],
+};
+
+const EXISTING_BATCHES = {
+  "SKU-L991": [
+    { id: "BATCH-LASH-A", mfg: "2024-06-01", exp: "2026-06-01", qty: 240, warehouse: "WH-Mumbai" },
+    { id: "BATCH-LASH-B", mfg: "2024-09-15", exp: "2026-09-15", qty: 80,  warehouse: "WH-Delhi"  }
+  ],
+  "SKU-CRV1": [
+    { id: "BATCH-CV-C",   mfg: "2024-03-10", exp: "2026-03-10", qty: 60,  warehouse: "WH-Mumbai" }
+  ],
+};
+
+/* ================================================================
+   SESSION STATE
+   ================================================================ */
+let groups        = [];
+let refID         = null;
+let sessionBoxes  = new Set();
+let pendingRemoveIdx = null;
+// ENHANCED: track whether Proceed has been clicked (drives validation display — suggestion 4)
+let proceedAttempted = false;
+
+/* ================================================================
+   SCAN LOGIC
+   ================================================================ */
+function handleScan() {
+  const input = document.getElementById('boxScanner');
+  const raw   = input.value.trim().toUpperCase();
+  if (!raw) { input.focus(); return; }
+
+  if (!refID) {
+    refID = "WMS-" + Date.now().toString(36).toUpperCase().slice(-6);
+    document.getElementById('refBadge').textContent = refID;
+  }
+
+  // Duplicate check
+  if (sessionBoxes.has(raw)) {
+    const eg = groups.find(g => g.boxes.includes(raw));
+    const sn = eg ? groups.indexOf(eg) + 1 : '?';
+    showToast(`Box ${raw} already exists in Serial No. ${sn}.`, 'error');
+    input.value = ''; input.focus(); return;
+  }
+
+  const bd = INVENTORY_DB[raw];
+
+  // ENHANCED: block unknown boxes at scan time (suggestion from earlier round)
+  if (!bd) {
+    showToast(`Box ${raw} not found in inventory. Please verify the barcode and try again.`, 'error');
+    input.value = ''; input.focus(); return;
+  }
+
+  // ENHANCED: block picking boxes at scan time — suggestion 6
+  if (bd.status === 'picking') {
+    showToast(`BOX ${raw} is currently allocated for Picking and cannot be modified. Remove it from the picklist first.`, 'error');
+    input.value = ''; input.focus(); return;
+  }
+
+  const { sku: curSku, skuName: curSkuName, batch: curBatch, rackId, status, flag } = bd;
+
+  const existingGroup = groups.find(g => g.curSku === curSku && g.curBatch === curBatch);
+  if (existingGroup) {
+    existingGroup.boxes.push(raw);
+    existingGroup.racks.add(rackId);
+    sessionBoxes.add(raw);
+    showToast(`${raw} clubbed into Serial No. ${groups.indexOf(existingGroup) + 1}.`, 'info');
+  } else {
+    groups.push({
+      id: 'grp_' + Date.now(),
+      boxes: [raw],
+      racks: new Set([rackId]),
+      curSku, curSkuName, curBatch, rackId,
+      status, flag,
+      mode: 'sku',
+      ean: '', mrp: '', mfg: '', exp: '',
+      discovered: [], selected: null, newBatchId: null, newBatchSource: null,
+      validationErrors: [],
+    });
+    sessionBoxes.add(raw);
+    showToast(`New group created for ${curSkuName}.`, 'success');
+  }
+
+  input.value = ''; input.focus();
+  render();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('boxScanner').addEventListener('keydown', e => { if (e.key === 'Enter') handleScan(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') ['zoomModal','removeGroupModal','errorModal'].forEach(closeModal);
+  });
+  window.addEventListener('offline', () => {
+    document.getElementById('offlineBanner').style.display = 'block';
+    document.getElementById('offlineIndicator').classList.remove('hidden');
+  });
+  window.addEventListener('online', () => {
+    document.getElementById('offlineBanner').style.display = 'none';
+    document.getElementById('offlineIndicator').classList.add('hidden');
+  });
+});
+
+/* ================================================================
+   TEST PANEL TOGGLE
+   ================================================================ */
+function toggleTestPanel() {
+  const panel = document.getElementById('testPanel');
+  const label = document.getElementById('testPanelLabel');
+  const isOpen = panel.classList.contains('expanded');
+  panel.classList.toggle('expanded', !isOpen);
+  panel.classList.toggle('collapsed', isOpen);
+  label.textContent = isOpen ? 'Show Test Dataset' : 'Hide Test Dataset';
+}
+
+/* ================================================================
+   RENDER ENGINE
+   ================================================================ */
+function render() {
+  const tbody    = document.getElementById('groupTableBody');
+  const emptyRow = document.getElementById('emptyRow');
+
+  emptyRow.style.display = groups.length === 0 ? '' : 'none';
+  document.getElementById('groupCount').textContent = groups.length;
+
+  Array.from(tbody.querySelectorAll('.group-row')).forEach(r => r.remove());
+
+  groups.forEach((g, gIdx) => {
+    const tr = document.createElement('tr');
+    tr.className = 'group-row border-b border-gray-50 group-row-enter';
+    tr.id = 'row_' + g.id;
+
+    const hasErrors = g.validationErrors.length > 0;
+    const isComplete = isGroupComplete(g);
+
+    // ENHANCED: row border only shows after Proceed attempted — suggestion 4
+    if (proceedAttempted) {
+      if (hasErrors)    tr.classList.add('row-error');
+      else if (isComplete) tr.classList.add('row-ok');
+      else              tr.classList.add('row-pending');
+    }
+
+    // Box badges
+    const boxBadges = g.boxes.map((code, bIdx) => {
+      const bd = INVENTORY_DB[code];
+      // Audit box in batch mode = flagged red
+      const isErrBox = bd && bd.status === 'audit' && g.mode === 'batch';
+      return `<span class="box-badge ${isErrBox ? 'error-box' : ''}" title="${bd ? bd.skuName : code}">
+        ${code}
+        <span class="remove-btn" onclick="removeBox(${gIdx},${bIdx})" role="button" aria-label="Remove ${code}">✕</span>
+      </span>`;
+    }).join('');
+
+    // Carousel
+    const showCarousel = g.mode === 'sku' && g.discovered.length > 0 && !g.selected;
+    const carouselHtml = showCarousel ? `
+      <div class="carousel-box mt-2 border border-purple-100 rounded-lg p-2 bg-purple-50">
+        <p class="text-xs text-purple-500 font-semibold mb-2 uppercase tracking-wider">Select SKU — click card to select, 🔍 to zoom</p>
+        <div class="sku-carousel">
+          ${g.discovered.map(s => `
+            <div class="sku-card" onclick="selectSku(${gIdx},'${s.id}')" role="button" aria-label="Select ${s.name}">
+              <button class="zoom-overlay-btn" onclick="zoomClick(event,'${s.img.replace(/'/g,"\\'")}','${s.name.replace(/'/g,"\\'")}','${s.id}')" title="Zoom image" type="button" aria-label="Zoom ${s.name}">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+              </button>
+              <img src="${s.img}" alt="${s.name}" onerror="this.src='https://placehold.co/120x62/EDE9FE/5B21B6?text=IMG'">
+              <p class="card-name">${s.name}</p>
+              <div class="card-id">${s.id}</div>
+            </div>`).join('')}
+        </div>
+      </div>` : '';
+
+    const noResultsHtml = (g.mode === 'sku' && g.ean && g.mrp && g.discovered.length === 0 && !g.selected)
+      ? `<div class="mt-2 text-xs text-gray-400 flex items-center gap-1">
+           <svg viewBox="0 0 24 24" class="w-3 h-3 fill-current text-gray-300 flex-shrink-0"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+           No matching SKU for EAN ${g.ean} / MRP ₹${g.mrp}
+         </div>` : '';
+
+    const batchLocked = g.mode === 'sku' && !g.selected;
+
+    // ENHANCED: only show field-level errors after Proceed attempted — suggestion 4
+    const mfgErr = proceedAttempted && !g.mfg && !batchLocked;
+    const expErr = proceedAttempted && !g.exp && !batchLocked;
+
+    // Batch source badge
+    let batchSourceBadge = '';
+    if (g.newBatchSource === 'existing_wh') batchSourceBadge = `<span class="status-pill status-complete ml-1">Same WH</span>`;
+    else if (g.newBatchSource === 'network') batchSourceBadge = `<span class="status-pill bg-blue-50 text-blue-700 ml-1">Network</span>`;
+    else if (g.newBatchSource === 'new')     batchSourceBadge = `<span class="status-pill bg-yellow-50 text-yellow-700 ml-1">New PL</span>`;
+
+    // Comparison pane content
+    const newStateContent = () => {
+      if (g.mode === 'sku') {
+        if (!g.selected && !g.newBatchId) return `<span class="text-gray-300 text-xs italic">Pending…</span>`;
+        if (g.selected && !g.newBatchId)  return `
+          <div class="flex items-center gap-1 mb-1">
+            <img src="${g.selected.img}" class="w-5 h-5 object-contain rounded" onerror="this.src='https://placehold.co/20x20/EDE9FE/5B21B6?text=P'">
+            <span class="font-mono text-xs font-bold text-brand">${g.selected.id}</span>
+          </div>
+          <span class="text-gray-300 text-xs italic">Batch pending…</span>`;
+        return `
+          <div class="flex items-center gap-1 mb-1">
+            <img src="${g.selected.img}" class="w-5 h-5 object-contain rounded" onerror="this.src='https://placehold.co/20x20/EDE9FE/5B21B6?text=P'">
+            <span class="font-mono text-xs font-bold text-brand">${g.selected.id}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="font-mono text-xs font-bold text-green-700">${g.newBatchId}</span>${batchSourceBadge}
+          </div>`;
+      } else {
+        if (!g.newBatchId) return `<span class="text-gray-300 text-xs italic">Pending…</span>`;
+        return `
+          <div class="font-mono text-xs text-gray-500 mb-0.5">${g.curSku} <span class="text-gray-300">(unchanged)</span></div>
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="font-mono text-xs font-bold text-green-700">${g.newBatchId}</span>${batchSourceBadge}
+          </div>`;
+      }
+    };
+
+    // Row-level error messages (only show after Proceed attempted)
+    const rowErrorsHtml = (proceedAttempted && g.validationErrors.length > 0)
+      ? g.validationErrors.map(e =>
+          `<div class="flex items-start gap-1 mt-1">
+             <svg viewBox="0 0 24 24" class="w-3 h-3 fill-current text-red-500 flex-shrink-0 mt-0.5"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+             <span class="text-red-600 text-xs">${e}</span>
+           </div>`).join('')
+      : '';
+
+    tr.innerHTML = `
+      <td class="px-4 py-3 align-top">
+        <span class="text-sm font-bold text-gray-400 font-mono">${gIdx + 1}</span>
+      </td>
+      <td class="px-4 py-3 align-top">
+        <div class="flex flex-wrap gap-1">${boxBadges}</div>
+        ${rowErrorsHtml}
+      </td>
+      <td class="px-4 py-3 align-top text-center">
+        <div class="inline-flex flex-col gap-1">
+          <div class="inline-flex rounded-lg overflow-hidden border border-purple-200">
+            <input type="radio" class="mode-radio sr-only" name="mode_${g.id}" id="mb_${g.id}" ${g.mode==='batch'?'checked':''} onchange="setMode(${gIdx},'batch')">
+            <label class="mode-label rounded-none border-0 border-r border-purple-200" for="mb_${g.id}">Batch</label>
+            <input type="radio" class="mode-radio sr-only" name="mode_${g.id}" id="ms_${g.id}" ${g.mode==='sku'?'checked':''} onchange="setMode(${gIdx},'sku')">
+            <label class="mode-label rounded-none border-0" for="ms_${g.id}">SKU</label>
+          </div>
+          <span class="text-xs text-gray-300">${g.mode === 'sku' ? 'SKU + Batch' : 'Batch only'}</span>
+        </div>
+      </td>
+      <td class="px-4 py-3 align-top">
+        <!-- EAN / MRP — hidden in Batch mode -->
+        <div class="${g.mode === 'batch' ? 'hidden' : ''}">
+          <div class="grid grid-cols-2 gap-2 mb-2">
+            <div>
+              <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider" for="ean_${g.id}">EAN</label>
+              <input type="text" id="ean_${g.id}" class="ws-input" value="${g.ean}" placeholder="e.g. 89000"
+                oninput="storeField(${gIdx},'ean',this.value)"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();triggerSkuSearch(${gIdx});}"
+                aria-label="EAN for group ${gIdx+1}">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider" for="mrp_${g.id}">MRP (₹)</label>
+              <input type="number" id="mrp_${g.id}" class="ws-input" value="${g.mrp}" placeholder="e.g. 849" min="0" step="0.01"
+                oninput="storeField(${gIdx},'mrp',this.value)"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();triggerSkuSearch(${gIdx});}"
+                aria-label="MRP for group ${gIdx+1}">
+            </div>
+          </div>
+          <button onclick="triggerSkuSearch(${gIdx})"
+            class="w-full flex items-center justify-center gap-1.5 bg-brand-light hover:bg-purple-200 border border-purple-200 text-brand text-xs font-bold px-3 py-2 rounded-lg transition-colors mb-1"
+            ${g.selected ? 'style="display:none"' : ''}>
+            <svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            Search SKU &nbsp;<span class="font-normal opacity-60">(or press Enter in EAN / MRP)</span>
+          </button>
+          ${carouselHtml}
+          ${noResultsHtml}
+          ${g.selected ? `
+            <div class="mt-2 flex items-center gap-2 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+              <img src="${g.selected.img}" class="w-8 h-8 object-contain rounded" onerror="this.src='https://placehold.co/32x32/D1FAE5/065F46?text=P'">
+              <div>
+                <div class="text-xs font-bold text-green-700">${g.selected.name}</div>
+                <div class="font-mono text-xs text-green-600">${g.selected.id}</div>
+              </div>
+              <button onclick="clearSelectedSku(${gIdx})" class="ml-auto text-gray-400 hover:text-red-500 transition-colors" aria-label="Clear SKU selection">
+                <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              </button>
+            </div>` : ''}
+        </div>
+
+        <!-- MFG / EXP -->
+        <div class="mt-2 ${batchLocked ? 'field-locked' : ''}">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider" for="mfg_${g.id}">
+                MFG Date${batchLocked ? ' <span class="text-yellow-500 normal-case font-normal">🔒 Select SKU first</span>' : ''}
+              </label>
+              <input type="date" id="mfg_${g.id}" class="ws-input ${mfgErr ? 'error-field' : ''}" value="${g.mfg}"
+                oninput="updateField(${gIdx},'mfg',this.value)" ${batchLocked ? 'disabled' : ''}
+                aria-label="MFG date" aria-invalid="${mfgErr}">
+              ${mfgErr ? `<p class="text-red-500 text-xs mt-0.5" role="alert">MFG date is required</p>` : ''}
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider" for="exp_${g.id}">
+                EXP Date${batchLocked ? ' <span class="text-yellow-500 normal-case font-normal">🔒 Select SKU first</span>' : ''}
+              </label>
+              <input type="date" id="exp_${g.id}" class="ws-input ${expErr ? 'error-field' : ''}" value="${g.exp}"
+                oninput="updateField(${gIdx},'exp',this.value)" ${batchLocked ? 'disabled' : ''}
+                aria-label="EXP date" aria-invalid="${expErr}">
+              ${expErr ? `<p class="text-red-500 text-xs mt-0.5" role="alert">EXP date is required</p>` : ''}
+            </div>
+          </div>
+          ${g.newBatchId ? `
+            <div class="mt-2 flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+              <svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current text-amber-600 flex-shrink-0"><path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z"/></svg>
+              <span class="font-mono text-xs font-bold text-amber-700">${g.newBatchId}</span>
+              ${batchSourceBadge}
+            </div>` : ''}
+        </div>
+      </td>
+
+      <td class="px-4 py-3 align-top">
+        <div class="comp-pane">
+          <div>
+            <div class="state-label text-gray-400">Current</div>
+            <div class="state-val text-gray-500">
+              <div class="truncate max-w-[90px]" title="${g.curSku}">${g.curSku}</div>
+              <div class="text-xs text-gray-400 font-mono">${g.curBatch}</div>
+            </div>
+          </div>
+          <div class="flex items-center justify-center">
+            <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current text-gray-300"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+          <div>
+            <div class="state-label text-purple-400">New State</div>
+            <div class="state-val">${newStateContent()}</div>
+          </div>
+        </div>
+      </td>
+
+      <!-- ENHANCED: removed Status column cell — suggestion 1 -->
+      <td class="px-4 py-3 align-top text-center">
+        <button onclick="promptRemoveGroup(${gIdx})" class="text-gray-300 hover:text-red-500 transition-colors" title="Remove group" aria-label="Remove group ${gIdx+1}">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+        </button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ================================================================
+   GROUP INTERACTIONS
+   ================================================================ */
+function removeBox(gIdx, bIdx) {
+  const code = groups[gIdx].boxes[bIdx];
+  groups[gIdx].boxes.splice(bIdx, 1);
+  sessionBoxes.delete(code);
+  if (groups[gIdx].boxes.length === 0) {
+    groups.splice(gIdx, 1);
+    showToast('Group removed — no boxes remain.', 'warn');
+  } else {
+    showToast(`${code} removed from group.`, 'info');
+  }
+  render();
+}
+
+function promptRemoveGroup(gIdx) {
+  pendingRemoveIdx = gIdx;
+  const g = groups[gIdx];
+  document.getElementById('removeGroupMsg').textContent =
+    `Remove group ${gIdx+1} (${g.boxes.length} box${g.boxes.length!==1?'es':''}: ${g.boxes.join(', ')})? All configuration for this group will be lost.`;
+  openModal('removeGroupModal');
+}
+
+function confirmRemoveGroup() {
+  if (pendingRemoveIdx === null) return;
+  groups[pendingRemoveIdx].boxes.forEach(b => sessionBoxes.delete(b));
+  groups.splice(pendingRemoveIdx, 1);
+  pendingRemoveIdx = null;
+  closeModal('removeGroupModal');
+  render();
+  showToast('Group removed.', 'warn');
+}
+
+function setMode(gIdx, mode) {
+  groups[gIdx].mode = mode;
+  groups[gIdx].ean = ''; groups[gIdx].mrp = '';
+  groups[gIdx].mfg = ''; groups[gIdx].exp = '';
+  groups[gIdx].discovered = []; groups[gIdx].selected = null;
+  groups[gIdx].newBatchId = null; groups[gIdx].newBatchSource = null;
+  groups[gIdx].validationErrors = [];
+  render();
+}
+
+function updateField(gIdx, field, val) {
+  const g = groups[gIdx];
+  g[field] = val;
+
+  // Reactive Blanking
+  if (['ean','mrp','mfg','exp'].includes(field)) {
+    g.newBatchId = null; g.newBatchSource = null;
+    if (field === 'ean' || field === 'mrp') {
+      g.selected = null; g.discovered = [];
+    }
+  }
+
+  // FIXED: reset proceedAttempted when user actively edits a field so
+  // MFG/EXP red errors clear immediately and only re-appear on next Proceed click
+  if (['mfg','exp'].includes(field)) {
+    proceedAttempted = false;
+    // Also clear the validation summary panel so it doesn't linger
+    document.getElementById('validationSummary').classList.add('hidden');
+  }
+
+  // NOTE: SKU Discovery is now triggered only by the Search button / Enter key
+  // (see triggerSkuSearch). oninput on EAN/MRP only stores the value, no auto-search.
+
+  // Batch Resolution: fires as soon as both dates are filled
+  if ((field === 'mfg' || field === 'exp') && g.mfg && g.exp) resolveBatch(gIdx);
+
+  render();
+}
+
+/* ================================================================
+   EAN / MRP: store value without triggering search
+   ================================================================ */
+function storeField(gIdx, field, val) {
+  const g = groups[gIdx];
+  g[field] = val;
+  // Wipe discovery state if user edits EAN/MRP after a search was already done
+  if (field === 'ean' || field === 'mrp') {
+    if (g.selected || g.discovered.length > 0) {
+      g.selected = null;
+      g.discovered = [];
+      g.newBatchId = null;
+      g.newBatchSource = null;
+      render();
+    }
+  }
+}
+
+/* ================================================================
+   SKU Search — fires only on Search button or Enter key
+   ================================================================ */
+function triggerSkuSearch(gIdx) {
+  const g = groups[gIdx];
+  if (!g.ean || !g.mrp) {
+    showToast('Enter both EAN and MRP before searching.', 'warn');
+    return;
+  }
+  const results = (SKU_CATALOG[g.ean] || []).filter(s =>
+    String(s.mrp) === String(g.mrp) || String(s.mrp).startsWith(String(g.mrp))
+  );
+  g.discovered     = results;
+  g.selected       = null;
+  g.newBatchId     = null;
+  g.newBatchSource = null;
+  if (results.length === 0) {
+    showToast(`No SKU found for EAN ${g.ean} / MRP ₹${g.mrp}.`, 'warn');
+  }
+  render();
+}
+
+function resolveBatch(gIdx) {
+  const g = groups[gIdx];
+  const targetSku = g.mode === 'sku' ? (g.selected ? g.selected.id : null) : g.curSku;
+  if (!targetSku) return;
+
+  const mfgDate  = new Date(g.mfg);
+  const window15 = 15 * 24 * 60 * 60 * 1000;
+  const batches  = EXISTING_BATCHES[targetSku] || [];
+
+  const sameWh = batches.find(b => Math.abs(new Date(b.mfg) - mfgDate) <= window15 && b.warehouse === 'WH-Mumbai' && b.qty > 0);
+  if (sameWh) { g.newBatchId = sameWh.id; g.newBatchSource = 'existing_wh'; return; }
+
+  const network = batches.find(b => Math.abs(new Date(b.mfg) - mfgDate) <= window15);
+  if (network)  { g.newBatchId = network.id; g.newBatchSource = 'network'; return; }
+
+  g.newBatchId     = `PL_${String(Math.floor(Math.random() * 999999)).padStart(6, '0')}`;
+  g.newBatchSource = 'new';
+}
+
+function selectSku(gIdx, skuId) {
+  const g   = groups[gIdx];
+  const sku = g.discovered.find(s => s.id === skuId) || null;
+
+  // Same source conflict check (PRD §7)
+  const conflict = groups.some((other, idx) =>
+    idx !== gIdx && other.curSku === g.curSku && other.curBatch === g.curBatch &&
+    other.selected && other.selected.id === skuId
+  );
+  if (conflict) {
+    showToast(`Conflict: Another group is already changing ${g.curSku} → ${skuId}. Not allowed.`, 'error');
+    return;
+  }
+
+  g.selected = sku; g.discovered = [];
+  g.newBatchId = null; g.newBatchSource = null;
+  render();
+}
+
+function clearSelectedSku(gIdx) {
+  groups[gIdx].selected = null;
+  groups[gIdx].newBatchId = null; groups[gIdx].newBatchSource = null;
+  groups[gIdx].mfg = ''; groups[gIdx].exp = '';
+  render();
+}
+
+/* ================================================================
+   VALIDATION
+   ================================================================ */
+function isGroupComplete(g) {
+  if (g.mode === 'sku') return !!(g.selected && g.newBatchId);
+  return !!g.newBatchId;
+}
+
+function validateAllGroups() {
+  let allErrors = [];
+  let passed    = true;
+
+  groups.forEach((g, gIdx) => {
+    g.validationErrors = [];
+
+    // Audit in batch mode
+    const hasAuditBox = g.boxes.some(c => { const bd = INVENTORY_DB[c]; return bd && bd.status === 'audit'; });
+    if (hasAuditBox && g.mode === 'batch') {
+      g.validationErrors.push(`Group ${gIdx+1}: Audit boxes (flag=1) can only be modified in SKU mode.`);
+    }
+
+    // Completeness
+    if (g.mode === 'sku' && !g.selected) {
+      g.validationErrors.push(`Group ${gIdx+1}: No SKU selected. Search by EAN and MRP.`);
+    }
+    if (!g.mfg) g.validationErrors.push(`Group ${gIdx+1}: MFG date is required.`);
+    if (!g.exp) g.validationErrors.push(`Group ${gIdx+1}: EXP date is required.`);
+    if (g.mfg && g.exp && new Date(g.mfg) > new Date(g.exp)) {
+      g.validationErrors.push(`Group ${gIdx+1}: MFG date cannot be after EXP date.`);
+    }
+
+    // Rack SKU limit
+    if (g.mode === 'sku' && g.selected && g.rackId) {
+      const rack = RACK_DB[g.rackId];
+      if (rack) {
+        const after = [...rack.currentSkus.filter(s => s !== g.curSku)];
+        if (!after.includes(g.selected.id)) after.push(g.selected.id);
+        if (after.length > RACK_SKU_LIMIT) {
+          g.validationErrors.push(`Group ${gIdx+1}: Rack ${g.rackId} already has ${rack.currentSkus.length} unique SKUs (limit: ${RACK_SKU_LIMIT}). Cannot add ${g.selected.id}.`);
+        }
+      }
+    }
+
+    if (g.validationErrors.length > 0) { passed = false; allErrors.push(...g.validationErrors); }
+  });
+
+  const summaryEl = document.getElementById('validationSummary');
+  const listEl    = document.getElementById('validationList');
+  if (allErrors.length > 0) {
+    summaryEl.classList.remove('hidden');
+    listEl.innerHTML = allErrors.map(e => `<li>${e}</li>`).join('');
+  } else {
+    summaryEl.classList.add('hidden');
+    listEl.innerHTML = '';
+  }
+
+  return passed;
+}
+
+/* ================================================================
+   FINALIZE / PROCEED
+   ================================================================ */
+function finalizeSession() {
+  if (groups.length === 0) {
+    showToast('No boxes scanned. Scan at least one box before proceeding.', 'warn');
+    return;
+  }
+  if (!navigator.onLine) {
+    showToast('You are offline. Restore network connection to submit.', 'error');
+    return;
+  }
+
+  // ENHANCED: mark that Proceed was attempted — drives validation display — suggestion 4
+  proceedAttempted = true;
+
+  const passed = validateAllGroups();
+  render(); // re-render to show errors
+
+  if (!passed) {
+    showToast('Fix validation errors before proceeding.', 'error');
+    document.getElementById('validationSummary').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  const btn = document.getElementById('proceedBtn');
+  btn.disabled = true;
+
+  document.getElementById('loadingMsg').textContent    = 'TRIGGERING SAP 311 MOVEMENT…';
+  document.getElementById('loadingSubMsg').textContent = 'Do not close this window';
+  document.getElementById('loadingOverlay').style.display = 'flex';
+
+  setTimeout(() => {
+    document.getElementById('loadingMsg').textContent    = 'RUNNING GON INVENTORY UPDATE…';
+    document.getElementById('loadingSubMsg').textContent = 'Updating local warehouse database';
+
+    setTimeout(() => {
+      document.getElementById('loadingOverlay').style.display = 'none';
+
+      if (Math.random() < 0.07) {
+        showErrorModal({ title: 'SAP 311 Movement Failed', subtitle: 'The material document could not be created in SAP.', code: 'M7020', desc: 'Material not extended to plant ST1015. Contact the SAP master data team to extend this material.', manualSync: false });
+        btn.disabled = false; return;
+      }
+      if (Math.random() < 0.03) {
+        const sapDoc = 'SAP-' + Math.floor(5000000000 + Math.random() * 99999999);
+        showErrorModal({ title: 'Local DB Update Failed', subtitle: 'SAP 311 succeeded but GON inventory update failed.', code: 'GON-DB-FAIL', desc: 'The inventory_box table could not be updated. Manual sync required.', manualSync: true, sapDoc });
+        btn.disabled = false; return;
+      }
+
+      showSuccessModal('SAP-' + Math.floor(5000000000 + Math.random() * 99999999));
+      btn.disabled = false;
+    }, 1800);
+  }, 1500);
+}
+
+/* ================================================================
+   MODALS
+   ================================================================ */
+function showSuccessModal(sapDoc) {
+  const totalBoxes = groups.reduce((s, g) => s + g.boxes.length, 0);
+  document.getElementById('sapDocNo').textContent         = sapDoc;
+  document.getElementById('successRefNo').textContent     = refID || '—';
+  document.getElementById('successGroupCount').textContent = groups.length;
+  document.getElementById('successBoxCount').textContent  = totalBoxes;
+  openModal('successModal');
+}
+
+function showErrorModal({ title, subtitle, code, desc, manualSync = false, sapDoc = null }) {
+  document.getElementById('errorTitle').textContent    = title;
+  document.getElementById('errorSubtitle').textContent = subtitle;
+  document.getElementById('errorCode').textContent     = `Error Code: ${code}`;
+  document.getElementById('errorDesc').textContent     = desc;
+  const mn = document.getElementById('manualSyncNote');
+  if (manualSync && sapDoc) { mn.classList.remove('hidden'); document.getElementById('manualSapDoc').textContent = sapDoc; }
+  else mn.classList.add('hidden');
+  openModal('errorModal');
+}
+
+function retrySession() { closeModal('errorModal'); finalizeSession(); }
+
+function resetSession() {
+  groups = []; sessionBoxes.clear(); refID = null;
+  pendingRemoveIdx = null; proceedAttempted = false;
+  document.getElementById('refBadge').textContent = '—';
+  document.getElementById('validationSummary').classList.add('hidden');
+  closeModal('successModal');
+  render();
+  document.getElementById('boxScanner').focus();
+  showToast('New session started.', 'info');
+}
+
+/* FIXED: zoomClick stops propagation before opening modal so the card's
+   selectSku onclick does NOT fire when the zoom button is clicked */
+function zoomClick(e, img, name, skuId) {
+  e.stopPropagation();
+  e.preventDefault();
+  document.getElementById('zoomImgContent').src           = img;
+  document.getElementById('zoomImgContent').alt           = name;
+  document.getElementById('zoomTitleContent').textContent  = name;
+  document.getElementById('zoomSkuContent').textContent    = skuId;
+  openModal('zoomModal');
+}
+
+function triggerZoom(e, img, name, skuId) {
+  zoomClick(e, img, name, skuId);
+}
+function closeZoom(e) { if (e.target === document.getElementById('zoomModal')) closeModal('zoomModal'); }
+
+function openModal(id)  { const m = document.getElementById(id); if (m) m.classList.add('open'); }
+function closeModal(id) { const m = document.getElementById(id); if (m) m.classList.remove('open'); }
+
+/* ================================================================
+   TOAST
+   ================================================================ */
+function showToast(msg, type = 'info') {
+  const icons = {
+    success: '<svg viewBox="0 0 24 24" class="w-4 h-4 fill-current flex-shrink-0 mt-0.5"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>',
+    error:   '<svg viewBox="0 0 24 24" class="w-4 h-4 fill-current flex-shrink-0 mt-0.5"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>',
+    warn:    '<svg viewBox="0 0 24 24" class="w-4 h-4 fill-current flex-shrink-0 mt-0.5"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>',
+    info:    '<svg viewBox="0 0 24 24" class="w-4 h-4 fill-current flex-shrink-0 mt-0.5"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>',
+  };
+  const div = document.createElement('div');
+  div.className = `toast-item ${type}`;
+  div.innerHTML = `${icons[type]||''}<span>${msg}</span>`;
+  document.getElementById('toastContainer').appendChild(div);
+  setTimeout(() => { div.style.animation = 'fadeOut 0.3s ease forwards'; setTimeout(() => div.remove(), 300); }, 4500);
+}
+
+render();
+</script>
+</body>
+</html>
